@@ -32,6 +32,7 @@ For the experiments, set TEZ_DIR_2017 to the directory of eight CICIDS2017 Machi
 ~~~sh
 python paper/run_transfer_2018_merged.py ref
 python paper/run_transfer_2018_merged.py train
+python paper/revision_analysis.py
 python paper/sensitivity_2017.py 0.05
 python paper/fold_analysis_2017.py
 python paper/run_transfer_2018_merged.py test
@@ -39,10 +40,17 @@ python paper/rerun_threshold05.py
 python paper/paired_compare_thr05.py
 ~~~
 
-The first four commands use only 2017 data. The last three require the merged 2018 file or its generated cache. Outputs default to paper/ and paper/tr2018_cache/. The manuscript uses attack share strictly above 5%. Use the explicit stages above because the original all/eval path uses a different 50% cutoff.
+The first five commands use only 2017 data. The last three require the merged 2018 file or its generated cache. Outputs default to paper/ and paper/tr2018_cache/. The manuscript uses attack share strictly above 5%. Use the explicit stages above because the original all/eval path uses a different 50% cutoff.
 
 ## Interpretation and verification
 
 The original reference stage pools benign flows across 2017 before grouped cross-validation. The empirical control therefore has access to held-out 2017 label information. Interpret its in-domain score with caution. The external reference uses 2017 data only.
 
-The feature selectors and logistic regression fold summary were checked on synthetic data. The fold summary is adapted from the original analysis to remove its dependency on separate random forest predictions. The complete dataset experiments have not been rerun for this release.
+The feature selectors and logistic regression fold summary were checked on synthetic data. The fold summary is adapted from the original analysis to remove its dependency on separate random forest predictions. The five pooled models were rerun on all 5,657 CICIDS2017 windows. The 2018 results come from archived experiment outputs and were not rerun for this revision.
+
+## Revised manuscript analysis
+
+After the ref and train stages, run `python paper/revision_analysis.py` with scikit-learn installed, TEZ_DIR_2017 set and OPENBLAS_NUM_THREADS=1. This is the primary 2017 pooled analysis for the revised paper. It includes predictions for the negative-only Monday fold (5,657 windows), whereas sensitivity_2017.py at 0.05 skips that fold (4,598 windows) for the secondary threshold analysis. Within-fold AP averages exclude Monday. F1 uses the threshold selected on the pooled out-of-fold predictions and is descriptive.
+
+The script reports refitted group removals, a linear SVM comparison, paired file bootstrap and an in-memory benchmark on Wednesday windows 21 through 520. Timing varies by hardware. External paired resampling draws from all eight source segments and excludes only single-class pooled draws. The six mixed segments are used separately for scenario-level discrimination.
+
