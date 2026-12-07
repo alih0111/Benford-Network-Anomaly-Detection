@@ -1,34 +1,48 @@
-# Benford's law for network anomaly detection
+# Benford’s law and network anomaly detection
 
-This repository compares statistical flow summaries with first-two-digit features on CICIDS2017. Each observation is a window of consecutive flows from one source file.
+[Manuscript code](paper/) · [Full feature table (CSV)](features/full_feature_table.csv) · [Schema alignment](paper/schema_align.py)
 
-## Feature dictionary
+The revised manuscript uses **first significant digits**. The separate [two-digit experiment](two_digit/) uses a different protocol and should not be used to reproduce the manuscript tables.
 
-[Full feature table (CSV)](features/full_feature_table.csv) lists 1,591 distinct predictor names across six experiments. The last six columns give one-based positions in each input matrix. A blank means that the predictor is excluded. Labels and file identifiers are excluded from the dictionary.
+## Reading the feature table
 
-| Representation | Inputs | Columns |
+The CSV contains 242 distinct predictors across five models. The final five columns give one-based input positions before any missingness indicators. Blanks mean exclusion. The 15 source fields and the eight used for digit analysis match manuscript Table 1. Model widths match Table 2.
+
+| Model | Construction | Width |
 |---|---|---:|
-| baseline | Six summaries of 15 fields plus flow count | 91 |
-| theoretical_benford | Five distances per field from Benford probabilities | 75 |
-| empirical_benign_control | Five distances per field from the benign training distribution | 75 |
-| raw_digit_control | Frequencies of 10 through 99 for each field | 1,350 |
-| hybrid_theoretical | Baseline and theoretical distances | 166 |
-| hybrid_empirical | Baseline and empirical distances | 166 |
+| Baseline | Six summaries of 15 fields | 90 |
+| Benford only | Five distances for eight fields | 40 |
+| Theoretical hybrid | Baseline plus Benford distances | 130 |
+| Raw digit hybrid | Baseline plus nine frequencies for eight fields | 162 |
+| Empirical hybrid | Baseline plus 40 empirical distances | 130 |
 
-For each field, digit frequencies use finite, nonzero absolute values. The theoretical probability of prefix d is log10(1 + 1/d). Empirical references pool counts from benign training windows within each fold. The chi-square feature uses proportions without a sample-size multiplier. See [feature calculations](src/thesis_benford/flow.py) and [field aliases](src/thesis_benford/config.py).
+Each complete window has 500 flows. For digit frequencies the extractor takes absolute finite nonzero values and normalizes counts of leading digits 1 through 9. Benford probabilities are log10(1 + 1/d). The distance function clips probabilities at 1e-12 and renormalizes. The standard deviation uses ddof=0.
 
-## Reproduce the experiment
+## Run from the repository root
 
-Use Python 3.11 in a fresh environment. Obtain the eight MachineLearningCVE CSV files from [CICIDS2017](https://www.unb.ca/cic/datasets/ids-2017.html) and place them under data/CICIDS2017. The data are distributed by their provider.
+Use Python 3.11 in a fresh environment. The dictionary needs only a synthetic window.
 
 ~~~sh
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests
-python export_features.py
-python run_flow_experiment.py --train-dir data/CICIDS2017 --output-dir results/flow_experiment
-python -m streamlit run app_dashboard.py
+python paper/export_features.py
 ~~~
 
-Tests and dictionary generation use synthetic data and can run before downloading CICIDS2017. The optional Persian dashboard reads saved results. Run python run_flow_experiment.py --help for additional options.
+For the experiments, set TEZ_DIR_2017 to the directory of eight CICIDS2017 MachineLearningCVE CSVs and TEZ_PATH_2018 to the merged CSE-CIC-IDS2018 CSV. The external script expects 16,137,183 rows in the specific chronological layout documented in SEG_BOUNDS. Verify those boundaries before using another export. Raw traffic and caches are excluded. Use a fresh local cache and only load your own pickle files.
 
-Default windows contain 500 flows. A final partial window is retained with at least 100 flows. A window is positive when more than 5% of its flows are attacks. Evaluation uses logistic regression and stratified grouped cross-validation by source file, with threshold selection inside the training split.
+~~~sh
+python paper/run_transfer_2018_merged.py ref
+python paper/run_transfer_2018_merged.py train
+python paper/sensitivity_2017.py 0.05
+python paper/fold_analysis_2017.py
+python paper/run_transfer_2018_merged.py test
+python paper/rerun_threshold05.py
+python paper/paired_compare_thr05.py
+~~~
+
+The first four commands use only 2017 data. The last three require the merged 2018 file or its generated cache. Outputs default to paper/ and paper/tr2018_cache/. The manuscript uses attack share strictly above 5%. Use the explicit stages above because the original all/eval path uses a different 50% cutoff.
+
+## Interpretation and verification
+
+The original reference stage pools benign flows across 2017 before grouped cross-validation. The empirical control therefore has access to held-out 2017 label information. Interpret its in-domain score with caution. The external reference uses 2017 data only.
+
+The feature selectors and logistic regression fold summary were checked on synthetic data. The fold summary is adapted from the original analysis to remove its dependency on separate random forest predictions. The complete dataset experiments have not been rerun for this release.
